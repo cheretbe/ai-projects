@@ -28,10 +28,11 @@ Downloads land in `~/Downloads/chrome-sandbox/` (override with `CHROME_DOWNLOADS
 - `CHROME_GPU=1 ./run.sh` passes `/dev/dri` for hardware acceleration.
 - `CHROME_DNS="100.100.100.100" ./run.sh` sets the container's DNS servers (space-separated).
 - `CHROME_CA_DIR=/path ./run.sh` sets the folder of extra CA certs to trust (default below).
+- `CHROME_MTU=1280 ./run.sh` runs on a Docker network `chrome-sandbox-mtu1280` with that MTU.
 
-## Corporate network (VPN DNS, internal CAs)
+## Corporate network (VPN DNS, internal CAs, MTU)
 
-Two things differ from Chrome on the host:
+Three things differ from Chrome on the host:
 
 - **DNS.** Docker copies the host's upstream resolvers but not systemd-resolved split DNS, so
   names served by a VPN resolver can resolve to public IPs in the container. A host such as
@@ -40,9 +41,12 @@ Two things differ from Chrome on the host:
 - **Certificates.** `run.sh` mounts the host's `/usr/local/share/ca-certificates` read-only
   (override with `CHROME_CA_DIR`), and `entrypoint.sh` imports every `*.crt` into Chrome's NSS
   db (`~/.pki/nssdb`) with `certutil` before Chrome starts.
+- **MTU.** The default Docker bridge uses MTU 1500. Behind a tunnel with a smaller MTU
+  (Tailscale: 1280) TCP connects but large packets are dropped, so the TLS handshake hangs and
+  the page times out. Set `CHROME_MTU` to the tunnel's MTU (`ip link show tailscale0`).
 
 ```sh
-CHROME_DEBUG=1 CHROME_DNS=100.100.100.100 ./run.sh https://chat.corp.example/
+CHROME_DEBUG=1 CHROME_DNS=100.100.100.100 CHROME_MTU=1280 ./run.sh https://chat.corp.example/
 ```
 
 If a site still shows `ERR_CERT_AUTHORITY_INVALID`, compare `getent hosts <name>` inside the

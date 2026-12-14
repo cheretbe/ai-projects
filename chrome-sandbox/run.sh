@@ -7,6 +7,7 @@
 #                        any local process can then control the browser
 #   CHROME_COOKIES=file  inject cookies saved with cookies.mjs once Chrome is up (needs CHROME_DEBUG=1)
 #   CHROME_DNS="ip ..."  DNS servers for the container (e.g. the VPN resolver for split-DNS names)
+#   CHROME_MTU=n         run on a Docker network with this MTU (e.g. 1280 behind Tailscale)
 #   CHROME_CA_DIR=dir    extra CA certs (*.crt) to trust (default /usr/local/share/ca-certificates)
 set -euo pipefail
 
@@ -42,6 +43,15 @@ fi
 for dns in ${CHROME_DNS:-}; do
   args+=(--dns "$dns")
 done
+
+# The default bridge uses MTU 1500; behind a smaller tunnel MTU (Tailscale: 1280) large packets
+# such as TLS handshakes are dropped and pages time out. Use a bridge network with a matching MTU.
+if [[ -n "${CHROME_MTU:-}" ]]; then
+  net="chrome-sandbox-mtu$CHROME_MTU"
+  docker network inspect "$net" >/dev/null 2>&1 ||
+    docker network create -o com.docker.network.driver.mtu="$CHROME_MTU" "$net" >/dev/null
+  args+=(--network "$net")
+fi
 
 if [[ -n "${XAUTHORITY:-}" && -r "$XAUTHORITY" ]]; then
   args+=(-e XAUTHORITY=/tmp/.Xauthority -v "$XAUTHORITY":/tmp/.Xauthority:ro)
